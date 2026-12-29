@@ -16,6 +16,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -104,9 +105,13 @@ def _sanitize_payload(raw_obj, check_only, returncode):
         "report": raw_obj.get("report") or "",
         "needs_attention": needs_attention,
     }
-    for key in ("credits_gained", "energy", "streak_days", "remaining_credits", "total_credits", "idle", "error", "error_code"):
+    for key in ("credits_gained", "growth_credits", "growth_result", "energy", "streak_days", "remaining_credits", "total_credits", "idle", "error", "error_code"):
         if key in raw_obj:
             safe[key] = raw_obj[key]
+
+    # 成长中心战报为纯中文结论文本（含小小熊旅行/收礼/盲盒等），仅做兜底长串脱敏后透传
+    if isinstance(raw_obj.get("growth"), str):
+        safe["growth"] = re.sub(r"[A-Za-z0-9_\-]{80,}", "<REDACTED>", raw_obj["growth"])
 
     # 若包含 checkin / growth 子对象也做白名单透传
     if isinstance(raw_obj.get("checkin"), dict):
@@ -142,6 +147,8 @@ def _write_summary(summary_path, safe_res, check_only):
         f"- **最终状态**：{status_icon}（`{safe_res.get('result')}`）",
         f"- **一句话战报**：{report}",
     ]
+    if safe_res.get("growth"):
+        lines.append(f"- **成长中心 / 小小熊**：{safe_res['growth']}")
     if safe_res.get("remaining_credits") is not None:
         lines.append(f"- **当前剩余可用积分**：`{safe_res['remaining_credits']}`")
     if safe_res.get("streak_days") is not None:
